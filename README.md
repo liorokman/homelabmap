@@ -375,7 +375,8 @@ without it, the version comes from `git describe` and `latest` isn't moved.
 fills it from `.env` (including `HOMELABMAP_HOST`, `HOMELABMAP_LAN_CIDR` and
 `HOMELABMAP_DATA_VOLUME`) into `deploy/cosmos-compose.rendered.json`, which
 you import in Cosmos (ServApps → Import Compose) or post to its
-`/cosmos/api/docker-service` endpoint.
+`/cosmos/api/docker-service` endpoint. `HOMELABMAP_LAN_CIDR` lists the networks
+allowed to open the app, comma separated (`10.20.20.0/22,192.0.2.0/24`).
 
 ## License
 

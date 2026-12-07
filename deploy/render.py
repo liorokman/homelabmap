@@ -5,6 +5,7 @@ Every <PLACEHOLDER> must have a value in .env (empty is allowed for optional
 ones), so a typo fails loudly instead of deploying a literal "<...>".
 Writes deploy/cosmos-compose.rendered.json (gitignored: it holds secrets).
 """
+import ipaddress
 import json
 import pathlib
 import re
@@ -38,6 +39,22 @@ def load_env(path):
     return env
 
 
+def parse_cidrs(value):
+    """Split a comma-separated list of networks, failing on a bad or empty one.
+
+    An empty allowlist would let every address through, so it is an error.
+    """
+    cidrs = [v.strip() for v in value.split(",") if v.strip()]
+    if not cidrs:
+        sys.exit("render.py: HOMELABMAP_LAN_CIDR must name at least one network")
+    for c in cidrs:
+        try:
+            ipaddress.ip_network(c, strict=False)
+        except ValueError as e:
+            sys.exit(f"render.py: HOMELABMAP_LAN_CIDR: {e}")
+    return cidrs
+
+
 def main():
     env = load_env(env_path)
     template = (here / "cosmos-compose.json").read_text()
@@ -49,6 +66,8 @@ def main():
     if len(env.get("HOMELABMAP_AGENT_TOKEN", "")) < 32:
         sys.exit("render.py: HOMELABMAP_AGENT_TOKEN must be at least 32 characters")
 
+    lan_cidrs = parse_cidrs(env["HOMELABMAP_LAN_CIDR"])
+
     def sub(m):
         # JSON-escape the value; strip the surrounding quotes json.dumps adds.
         return json.dumps(env.get(m.group(1), ""))[1:-1]
@@ -58,6 +77,9 @@ def main():
     # Drop optional settings left empty, so the apps see them as unset.
     for svc in doc["services"].values():
         svc["environment"] = [e for e in svc["environment"] if not e.endswith("=")]
+        # The template holds the networks as one string; Cosmos wants a list.
+        for route in svc.get("routes", []):
+            route["WhitelistInboundIPs"] = lan_cidrs
     out = here / "cosmos-compose.rendered.json"
     out.write_text(json.dumps(doc, indent=2) + "\n")
     out.chmod(0o600)
